@@ -202,19 +202,19 @@ function SetupCard({ kind, onRetry }: { kind: 'backend' | 'sheet'; onRetry: () =
     <Card className="border-destructive/40">
       <CardContent className="space-y-2 pt-4 text-sm">
         <p className="font-medium">
-          {kind === 'backend' ? "The dashboard's backend hasn't been updated yet." : 'The spreadsheet has no mileage tab yet.'}
+          {kind === 'backend' ? 'The dashboard needs its backend updated first.' : 'The spreadsheet has no mileage sheet yet.'}
         </p>
         <p className="text-muted-foreground">
           {kind === 'backend' ? (
             <>
-              Paste the new <span className="font-mono text-xs">apps-script/Code.gs</span> into the Apps Script editor and
-              redeploy (steps in <span className="font-mono text-xs">apps-script/README.md</span>). Until then this tab
-              can't read or write the sheet, so nothing is lost.
+              Open script.google.com, open your home-manager project, replace all of the code with the updated version
+              from this repo, then publish it again: Deploy, Manage deployments, new version. The steps are written out
+              in apps-script/README.md. Until then this tab can't read or write the sheet, so nothing is lost.
             </>
           ) : (
             <>
-              Add a sheet named <span className="font-mono text-xs">mileage</span> with the header row from{' '}
-              <span className="font-mono text-xs">apps-script/README.md</span>, paste your fills into it, then reload.
+              Add a sheet to your dashboard spreadsheet, name it mileage, and put the header row from
+              apps-script/README.md in row 1. Paste your fills under it, then reload. Nothing has been written yet.
             </>
           )}
         </p>
