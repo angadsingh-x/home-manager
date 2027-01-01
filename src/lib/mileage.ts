@@ -1,3 +1,4 @@
+import { format } from 'date-fns';
 import type { MileageRow } from '@/types';
 
 /** Rows imported or added without a vehicle name belong to the bike. */
@@ -15,6 +16,20 @@ export function toNum(v: unknown): number | null {
   if (s === '') return null;
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Normalise a date cell to a local yyyy-mm-dd. Sheets hands date cells back as
+ * UTC ISO timestamps, so slicing the raw string can land on the previous day; a
+ * plain yyyy-mm-dd passes through untouched. Same rule as lib/utils.localDay,
+ * kept here so the Mileage tab carries its own date handling.
+ */
+export function dayOf(v: unknown): string {
+  const s = String(v ?? '');
+  if (s === '') return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? s.slice(0, 10) : format(d, 'yyyy-MM-dd');
 }
 
 export function vehicleOf(r: MileageRow): string {
