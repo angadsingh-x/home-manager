@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Plus, Trash2 } from 'lucide-react';
+import { format, parseISO } from 'date-fns';
 import { useAddRow, useDeleteRow, useRows } from '@/api/hooks';
+import { ApiError } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input, Label } from '@/components/ui/input';
@@ -9,18 +11,31 @@ import { NativeSelect } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/PageHeader';
-import { cn } from '@/lib/utils';
-import { DEFAULT_VEHICLE, fillsFor, highestReserve, summarise, toNum, vehicleOf } from '@/lib/mileage';
+import { cn, localDay } from '@/lib/utils';
+import { DEFAULT_VEHICLE, fillsFor, highestReserve, summarise, toNum, vehicleOf, type Fill } from '@/lib/mileage';
 import type { MileageRow } from '@/types';
 
 const NEW_VEHICLE = '__new__';
+const EXPECTED_HEADERS =
+  'reserve_odo, litres, fill_odo, comment, filled_on, vehicle, id, created_by, created_at';
+
+/** Setup states the tab can explain instead of showing an empty log. */
+function setupState(e: unknown): 'backend' | 'sheet' | null {
+  if (e instanceof ApiError) {
+    if (e.code === 'bad_tab') return 'backend';
+    if (e.code === 'tab_missing' || /tab_missing/.test(e.message)) return 'sheet';
+  }
+  return null;
+}
 
 export function MileageTab() {
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
-  const { data, isLoading } = useRows('mileage');
+  const { data, isLoading, error, refetch } = useRows('mileage');
   const add = useAddRow('mileage');
   const del = useDeleteRow('mileage');
+
+  const setup = setupState(error);
 
   const vehicles = useMemo(() => {
     const seen = new Set<string>();
@@ -34,6 +49,9 @@ export function MileageTab() {
   const stats = useMemo(() => summarise(fills), [fills]);
   const maxReserve = useMemo(() => highestReserve(fills), [fills]);
   const lastFill = fills.find((f) => f.kmpl !== null) ?? null;
+  // Rows that came back but none of which carry an odometer means the header row
+  // doesn't match what the tab reads. Say so rather than showing a list of blanks.
+  const headersWrong = fills.length > 0 && fills.every((f) => f.reserve === null);
 
   return (
     <div>
@@ -42,7 +60,7 @@ export function MileageTab() {
         action={
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
-              <Button size="sm">
+              <Button size="sm" disabled={!!setup || headersWrong}>
                 <Plus className="size-4" /> Add
               </Button>
             </DialogTrigger>
@@ -63,101 +81,148 @@ export function MileageTab() {
       />
 
       <div className="space-y-3 p-4">
-        <div className="flex flex-wrap gap-2 px-1">
-          {vehicles.map((v) => (
-            <button
-              key={v}
-              type="button"
-              onClick={() => setPicked(v)}
-              className={cn(
-                'rounded-full border px-3 py-1 text-sm transition-colors',
-                vehicle === v
-                  ? 'border-primary bg-primary text-primary-foreground'
-                  : 'border-border bg-background text-muted-foreground hover:bg-accent',
-              )}
-            >
-              {v}
-            </button>
-          ))}
-        </div>
+        {setup && <SetupCard kind={setup} onRetry={() => refetch()} />}
 
-        {isLoading ? (
-          <>
-            <Card>
-              <CardContent className="space-y-2 pt-4">
-                <Skeleton className="h-3 w-16" />
-                <Skeleton className="h-7 w-28" />
-                <Skeleton className="h-3 w-40" />
-              </CardContent>
-            </Card>
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="flex items-center justify-between rounded-lg border border-border bg-card px-4 py-3">
-                <div className="space-y-2">
-                  <Skeleton className="h-4 w-20" />
-                  <Skeleton className="h-3 w-32" />
-                </div>
-                <Skeleton className="h-6 w-14" />
-              </div>
-            ))}
-          </>
-        ) : (
-          <>
-            <SummaryCard stats={stats} lastKmpl={lastFill?.kmpl ?? null} />
-
-            {fills.length === 0 && (
-              <p className="text-sm text-muted-foreground">
-                No fills yet. Add one next time you hit reserve — kmpl works itself out on the following fill.
+        {headersWrong && (
+          <Card>
+            <CardContent className="space-y-2 pt-4 text-sm">
+              <p className="font-medium">The mileage sheet's header row doesn't match.</p>
+              <p className="text-muted-foreground">
+                Expected, in this order: <span className="break-all font-mono text-xs">{EXPECTED_HEADERS}</span>
               </p>
-            )}
+              <p className="text-muted-foreground">
+                Fix row 1 of the sheet, then reload. Nothing has been written to it.
+              </p>
+            </CardContent>
+          </Card>
+        )}
 
-            <div className="space-y-2">
-              {fills.map((f) => (
-                <div
-                  key={f.row.id || `${f.row.reserve_odo}-${f.row.litres}`}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-4 py-3"
+        {!setup && (
+          <>
+            <div className="flex flex-wrap gap-2 px-1">
+              {vehicles.map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setPicked(v)}
+                  className={cn(
+                    'rounded-full border px-3 py-1 text-sm transition-colors',
+                    vehicle === v
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-border bg-background text-muted-foreground hover:bg-accent',
+                  )}
                 >
-                  <div className="min-w-0 flex-1 text-sm">
-                    <div className="font-medium tabular-nums">
-                      {f.reserve === null ? (
-                        <span className="text-muted-foreground">No odometer</span>
-                      ) : (
-                        <>{fmtOdo(f.reserve)} km</>
-                      )}
-                      <span className="ml-2 text-xs font-normal text-muted-foreground">
-                        {f.litres === null ? 'litres missing' : `${f.litres.toFixed(2)} L`}
-                        {f.distance !== null ? ` · ${fmtOdo(f.distance)} km` : ''}
-                      </span>
-                    </div>
-                    {subLine(f) && (
-                      <div className="text-xs text-muted-foreground">{subLine(f)}</div>
-                    )}
-                  </div>
-                  <div className="shrink-0 text-right">
-                    {f.kmpl === null ? (
-                      <span className="text-xs text-muted-foreground">Running</span>
-                    ) : (
-                      <>
-                        <span className="text-base font-semibold tabular-nums">{f.kmpl.toFixed(2)}</span>
-                        <span className="text-xs text-muted-foreground"> kmpl</span>
-                      </>
-                    )}
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Delete"
-                    disabled={!f.row.id}
-                    onClick={() => del.mutate(f.row.id)}
-                  >
-                    <Trash2 className="size-4 text-muted-foreground" />
-                  </Button>
-                </div>
+                  {v}
+                </button>
               ))}
             </div>
+
+            {isLoading ? (
+              <>
+                <Card>
+                  <CardContent className="space-y-2 pt-4">
+                    <Skeleton className="h-3 w-16" />
+                    <Skeleton className="h-7 w-28" />
+                    <Skeleton className="h-3 w-40" />
+                  </CardContent>
+                </Card>
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="flex items-center justify-between rounded-lg border border-border bg-card px-4 py-3">
+                    <div className="space-y-2">
+                      <Skeleton className="h-4 w-20" />
+                      <Skeleton className="h-3 w-32" />
+                    </div>
+                    <Skeleton className="h-6 w-14" />
+                  </div>
+                ))}
+              </>
+            ) : (
+              <>
+                <SummaryCard stats={stats} lastKmpl={lastFill?.kmpl ?? null} />
+
+                {fills.length === 0 && !error && (
+                  <p className="text-sm text-muted-foreground">
+                    No fills yet. Add one next time you hit reserve — kmpl works itself out on the following fill.
+                  </p>
+                )}
+
+                <div className="space-y-2">
+                  {fills.map((f) => (
+                    <div
+                      key={f.row.id || `${f.row.reserve_odo}-${f.row.litres}`}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-4 py-3"
+                    >
+                      <div className="min-w-0 flex-1 text-sm">
+                        <div className="font-medium tabular-nums">
+                          {f.reserve === null ? (
+                            <span className="text-muted-foreground">No odometer</span>
+                          ) : (
+                            <>{fmtOdo(f.reserve)} km</>
+                          )}
+                          <span className="ml-2 text-xs font-normal text-muted-foreground">
+                            {f.litres === null ? 'litres missing' : `${f.litres.toFixed(2)} L`}
+                            {f.distance !== null ? ` · ${fmtOdo(f.distance)} km` : ''}
+                          </span>
+                        </div>
+                        {subLine(f) && <div className="text-xs text-muted-foreground">{subLine(f)}</div>}
+                      </div>
+                      <div className="shrink-0 text-right">
+                        {f.kmpl === null ? (
+                          <span className="text-xs text-muted-foreground">Running</span>
+                        ) : (
+                          <>
+                            <span className="text-base font-semibold tabular-nums">{f.kmpl.toFixed(2)}</span>
+                            <span className="text-xs text-muted-foreground"> kmpl</span>
+                          </>
+                        )}
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Delete"
+                        disabled={!f.row.id}
+                        onClick={() => del.mutate(f.row.id)}
+                      >
+                        <Trash2 className="size-4 text-muted-foreground" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
           </>
         )}
       </div>
     </div>
+  );
+}
+
+function SetupCard({ kind, onRetry }: { kind: 'backend' | 'sheet'; onRetry: () => void }) {
+  return (
+    <Card className="border-destructive/40">
+      <CardContent className="space-y-2 pt-4 text-sm">
+        <p className="font-medium">
+          {kind === 'backend' ? "The dashboard's backend hasn't been updated yet." : 'The spreadsheet has no mileage tab yet.'}
+        </p>
+        <p className="text-muted-foreground">
+          {kind === 'backend' ? (
+            <>
+              Paste the new <span className="font-mono text-xs">apps-script/Code.gs</span> into the Apps Script editor and
+              redeploy (steps in <span className="font-mono text-xs">apps-script/README.md</span>). Until then this tab
+              can't read or write the sheet, so nothing is lost.
+            </>
+          ) : (
+            <>
+              Add a sheet named <span className="font-mono text-xs">mileage</span> with the header row from{' '}
+              <span className="font-mono text-xs">apps-script/README.md</span>, paste your fills into it, then reload.
+            </>
+          )}
+        </p>
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          Retry
+        </Button>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -205,6 +270,7 @@ interface FormValues {
   reserve_odo: string;
   litres: string;
   fill_odo: string;
+  filled_on: string;
   comment: string;
 }
 
@@ -226,6 +292,7 @@ function FillForm({
       reserve_odo: '',
       litres: '',
       fill_odo: '',
+      filled_on: format(new Date(), 'yyyy-MM-dd'),
       comment: '',
     },
   });
@@ -246,6 +313,7 @@ function FillForm({
           reserve_odo: reserve,
           litres,
           fill_odo: toNum(v.fill_odo) ?? '',
+          filled_on: v.filled_on,
           comment: v.comment.trim(),
         });
       })}
@@ -304,6 +372,11 @@ function FillForm({
       </div>
 
       <div>
+        <Label>Date</Label>
+        <Input type="date" {...register('filled_on')} />
+      </div>
+
+      <div>
         <Label>Comment (optional)</Label>
         <Input placeholder="HP POWER 95" {...register('comment')} />
       </div>
@@ -315,10 +388,21 @@ function FillForm({
   );
 }
 
-function subLine(f: { fillOdo: number | null; row: MileageRow }): string {
-  return [f.fillOdo !== null ? `Filled at ${fmtOdo(f.fillOdo)} km` : '', f.row.comment ?? '']
+function subLine(f: Fill): string {
+  return [fmtDay(f.row.filled_on), f.fillOdo !== null ? `Filled at ${fmtOdo(f.fillOdo)} km` : '', f.row.comment ?? '']
     .filter((p) => p !== '')
     .join(' · ');
+}
+
+function fmtDay(v: unknown): string {
+  const s = localDay(v);
+  if (!s) return '';
+  try {
+    const d = parseISO(s);
+    return isNaN(d.getTime()) ? '' : format(d, 'd MMM yyyy');
+  } catch {
+    return '';
+  }
 }
 
 function fmtOdo(n: number | null): string {
