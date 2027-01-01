@@ -2,13 +2,13 @@
  * Home Manager — Google Apps Script backend.
  *
  * Required Script Properties (Project Settings → Script properties):
- *   SHEET_ID         The ID of the Google Sheet that holds users/leaves/shopping/calendar/things tabs.
+ *   SHEET_ID         The ID of the Google Sheet that holds users/leaves/shopping/calendar/things/mileage tabs.
  *   ALLOWED_AUD      The OAuth 2.0 Web client ID; must match the `aud` claim on incoming ID tokens.
  *
  * Deploy as: Web app, Execute as: Me, Who has access: Anyone (auth is enforced inside the script).
  */
 
-const TABS = ['users', 'leaves', 'shopping', 'calendar', 'things'];
+const TABS = ['users', 'leaves', 'shopping', 'calendar', 'things', 'mileage'];
 
 function doPost(e) {
   try {
@@ -113,7 +113,29 @@ function lookupUser(email) {
 }
 
 function listRows(tab) {
+  ensureIds(tab);
   return readAll(tab).rows;
+}
+
+/**
+ * Give every row an id if it doesn't have one yet. Rows pasted straight into
+ * the sheet (imported history) arrive without ids, and the app needs one to
+ * delete a row. Cheap no-op once every row is filled in.
+ */
+function ensureIds(tab) {
+  const sh = sheet(tab);
+  const values = sh.getDataRange().getValues();
+  if (values.length < 2) return;
+  const headers = values[0].map(String);
+  const idCol = headers.indexOf('id');
+  if (idCol === -1) return;
+  for (let i = 1; i < values.length; i++) {
+    const row = values[i];
+    const isBlank = !row.some(function (c) { return c !== '' && c !== null; });
+    if (isBlank) continue;
+    if (String(row[idCol] || '').trim() !== '') continue;
+    sh.getRange(i + 1, idCol + 1).setValue(Utilities.getUuid());
+  }
 }
 
 function addRow(tab, data, email) {
