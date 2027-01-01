@@ -54,6 +54,8 @@ export interface MileageRow {
   litres: number | string;
   /** Odometer at the pump. Optional; he logs it, nothing reads it yet. */
   fill_odo: number | string;
+  /** Optional yyyy-mm-dd. Blank on imported rows; stamped when a fill is logged in the app. */
+  filled_on: string;
   comment: string;
   created_by: string;
   created_at: string;
