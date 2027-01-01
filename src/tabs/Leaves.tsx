@@ -9,7 +9,7 @@ import { NativeSelect } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/PageHeader';
-import { cn } from '@/lib/utils';
+import { cn, localDay } from '@/lib/utils';
 import type { LeavePerson, LeaveRow, LeaveShift, LeaveType } from '@/types';
 
 interface FormValues {
@@ -43,7 +43,7 @@ export function LeavesTab() {
     const sorted = [...filtered].sort(byDateDesc);
     const byMonth = new Map<string, LeaveRow[]>();
     for (const r of sorted) {
-      const key = String(r.date).slice(0, 7);
+      const key = localDay(r.date).slice(0, 7);
       const arr = byMonth.get(key) ?? [];
       arr.push(r);
       byMonth.set(key, arr);
@@ -163,13 +163,13 @@ function fmtMonth(key: string) {
 }
 
 function byDateDesc(a: LeaveRow, b: LeaveRow) {
-  return String(b.date).localeCompare(String(a.date));
+  return localDay(b.date).localeCompare(localDay(a.date));
 }
 
 function fmtDate(s: string) {
   if (!s) return '';
   try {
-    return format(parseISO(s), 'EEE, MMM d');
+    return format(parseISO(localDay(s)), 'EEE, MMM d');
   } catch {
     return String(s).slice(0, 10);
   }
@@ -180,7 +180,7 @@ function LeaveForm({ onSubmit }: { onSubmit: (v: FormValues) => Promise<void> })
     defaultValues: {
       person: 'maid',
       shift: '-',
-      date: new Date().toISOString().slice(0, 10),
+      date: format(new Date(), 'yyyy-MM-dd'),
       type: 'leave',
       notes: '',
     },
