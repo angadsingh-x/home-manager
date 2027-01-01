@@ -1,0 +1,327 @@
+import { useMemo, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { Plus, Trash2 } from 'lucide-react';
+import { useAddRow, useDeleteRow, useRows } from '@/api/hooks';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input, Label } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
+import { Skeleton } from '@/components/ui/skeleton';
+import { PageHeader } from '@/components/PageHeader';
+import { cn } from '@/lib/utils';
+import { DEFAULT_VEHICLE, fillsFor, highestReserve, summarise, toNum, vehicleOf } from '@/lib/mileage';
+import type { MileageRow } from '@/types';
+
+const NEW_VEHICLE = '__new__';
+
+export function MileageTab() {
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  const { data, isLoading } = useRows('mileage');
+  const add = useAddRow('mileage');
+  const del = useDeleteRow('mileage');
+
+  const vehicles = useMemo(() => {
+    const seen = new Set<string>();
+    for (const r of data ?? []) seen.add(vehicleOf(r));
+    if (seen.size === 0) seen.add(DEFAULT_VEHICLE);
+    return [...seen].sort((a, b) => a.localeCompare(b));
+  }, [data]);
+
+  const vehicle = picked && vehicles.includes(picked) ? picked : vehicles[0];
+  const fills = useMemo(() => fillsFor(data ?? [], vehicle), [data, vehicle]);
+  const stats = useMemo(() => summarise(fills), [fills]);
+  const maxReserve = useMemo(() => highestReserve(fills), [fills]);
+  const lastFill = fills.find((f) => f.kmpl !== null) ?? null;
+
+  return (
+    <div>
+      <PageHeader
+        title="Mileage"
+        action={
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+              <Button size="sm">
+                <Plus className="size-4" /> Add
+              </Button>
+            </DialogTrigger>
+            <DialogContent title="Log a fill">
+              <FillForm
+                vehicles={vehicles}
+                defaultVehicle={vehicle}
+                maxReserve={maxReserve}
+                onSubmit={async (v) => {
+                  await add.mutateAsync(v);
+                  if (typeof v.vehicle === 'string') setPicked(v.vehicle);
+                  setOpen(false);
+                }}
+              />
+            </DialogContent>
+          </Dialog>
+        }
+      />
+
+      <div className="space-y-3 p-4">
+        <div className="flex flex-wrap gap-2 px-1">
+          {vehicles.map((v) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => setPicked(v)}
+              className={cn(
+                'rounded-full border px-3 py-1 text-sm transition-colors',
+                vehicle === v
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-border bg-background text-muted-foreground hover:bg-accent',
+              )}
+            >
+              {v}
+            </button>
+          ))}
+        </div>
+
+        {isLoading ? (
+          <>
+            <Card>
+              <CardContent className="space-y-2 pt-4">
+                <Skeleton className="h-3 w-16" />
+                <Skeleton className="h-7 w-28" />
+                <Skeleton className="h-3 w-40" />
+              </CardContent>
+            </Card>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="flex items-center justify-between rounded-lg border border-border bg-card px-4 py-3">
+                <div className="space-y-2">
+                  <Skeleton className="h-4 w-20" />
+                  <Skeleton className="h-3 w-32" />
+                </div>
+                <Skeleton className="h-6 w-14" />
+              </div>
+            ))}
+          </>
+        ) : (
+          <>
+            <SummaryCard stats={stats} lastKmpl={lastFill?.kmpl ?? null} />
+
+            {fills.length === 0 && (
+              <p className="text-sm text-muted-foreground">
+                No fills yet. Add one next time you hit reserve — kmpl works itself out on the following fill.
+              </p>
+            )}
+
+            <div className="space-y-2">
+              {fills.map((f) => (
+                <div
+                  key={f.row.id || `${f.row.reserve_odo}-${f.row.litres}`}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-4 py-3"
+                >
+                  <div className="min-w-0 flex-1 text-sm">
+                    <div className="font-medium tabular-nums">
+                      {f.reserve === null ? (
+                        <span className="text-muted-foreground">No odometer</span>
+                      ) : (
+                        <>{fmtOdo(f.reserve)} km</>
+                      )}
+                      <span className="ml-2 text-xs font-normal text-muted-foreground">
+                        {f.litres === null ? 'litres missing' : `${f.litres.toFixed(2)} L`}
+                        {f.distance !== null ? ` · ${fmtOdo(f.distance)} km` : ''}
+                      </span>
+                    </div>
+                    {subLine(f) && (
+                      <div className="text-xs text-muted-foreground">{subLine(f)}</div>
+                    )}
+                  </div>
+                  <div className="shrink-0 text-right">
+                    {f.kmpl === null ? (
+                      <span className="text-xs text-muted-foreground">Running</span>
+                    ) : (
+                      <>
+                        <span className="text-base font-semibold tabular-nums">{f.kmpl.toFixed(2)}</span>
+                        <span className="text-xs text-muted-foreground"> kmpl</span>
+                      </>
+                    )}
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Delete"
+                    disabled={!f.row.id}
+                    onClick={() => del.mutate(f.row.id)}
+                  >
+                    <Trash2 className="size-4 text-muted-foreground" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SummaryCard({
+  stats,
+  lastKmpl,
+}: {
+  stats: ReturnType<typeof summarise>;
+  lastKmpl: number | null;
+}) {
+  return (
+    <Card>
+      <CardContent className="pt-4">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Average</p>
+            <p className="text-2xl font-semibold tabular-nums">
+              {stats.avg === null ? '—' : stats.avg.toFixed(2)}
+              <span className="ml-1 text-sm font-normal text-muted-foreground">kmpl</span>
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+              {stats.completed} of {stats.fills} fills measured · {fmtOdo(stats.distance)} km ·{' '}
+              {stats.litres.toFixed(2)} L
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Last fill</p>
+            <p className="text-lg font-semibold tabular-nums">
+              {lastKmpl === null ? '—' : lastKmpl.toFixed(2)}
+              <span className="ml-1 text-xs font-normal text-muted-foreground">kmpl</span>
+            </p>
+          </div>
+        </div>
+        <p className="mt-3 border-t border-border pt-2 text-xs text-muted-foreground">
+          kmpl = distance to your next reserve ÷ litres filled at this fill.
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+interface FormValues {
+  vehicle: string;
+  newVehicle: string;
+  reserve_odo: string;
+  litres: string;
+  fill_odo: string;
+  comment: string;
+}
+
+function FillForm({
+  vehicles,
+  defaultVehicle,
+  maxReserve,
+  onSubmit,
+}: {
+  vehicles: string[];
+  defaultVehicle: string;
+  maxReserve: number | null;
+  onSubmit: (v: Partial<MileageRow>) => Promise<void>;
+}) {
+  const { register, handleSubmit, watch, formState } = useForm<FormValues>({
+    defaultValues: {
+      vehicle: defaultVehicle,
+      newVehicle: '',
+      reserve_odo: '',
+      litres: '',
+      fill_odo: '',
+      comment: '',
+    },
+  });
+  const choice = watch('vehicle');
+  const typedReserve = toNum(watch('reserve_odo'));
+  const looksLow = typedReserve !== null && maxReserve !== null && typedReserve <= maxReserve;
+
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={handleSubmit(async (v) => {
+        const name = v.vehicle === NEW_VEHICLE ? v.newVehicle.trim() : v.vehicle;
+        const reserve = toNum(v.reserve_odo);
+        const litres = toNum(v.litres);
+        if (!name || reserve === null || litres === null) return;
+        await onSubmit({
+          vehicle: name,
+          reserve_odo: reserve,
+          litres,
+          fill_odo: toNum(v.fill_odo) ?? '',
+          comment: v.comment.trim(),
+        });
+      })}
+    >
+      <div>
+        <Label>Vehicle</Label>
+        <NativeSelect {...register('vehicle')}>
+          {vehicles.map((v) => (
+            <option key={v} value={v}>
+              {v}
+            </option>
+          ))}
+          <option value={NEW_VEHICLE}>+ New vehicle</option>
+        </NativeSelect>
+      </div>
+
+      {choice === NEW_VEHICLE && (
+        <div>
+          <Label>New vehicle name</Label>
+          <Input placeholder="e.g. Car" {...register('newVehicle', { required: true })} autoFocus />
+        </div>
+      )}
+
+      <div>
+        <Label>Odometer when you hit reserve</Label>
+        <Input
+          inputMode="numeric"
+          placeholder="19067"
+          {...register('reserve_odo', { required: true, validate: (v) => (toNum(v) ?? 0) > 0 })}
+        />
+        {formState.errors.reserve_odo && (
+          <p className="mt-1 text-xs text-destructive">Enter the odometer reading as a number.</p>
+        )}
+        {looksLow && !formState.errors.reserve_odo && (
+          <p className="mt-1 text-xs text-destructive">
+            Lower than your latest fill ({fmtOdo(maxReserve!)} km). Check the reading.
+          </p>
+        )}
+      </div>
+
+      <div>
+        <Label>Litres filled</Label>
+        <Input
+          inputMode="decimal"
+          placeholder="4.60"
+          {...register('litres', { required: true, validate: (v) => (toNum(v) ?? 0) > 0 })}
+        />
+        {formState.errors.litres && (
+          <p className="mt-1 text-xs text-destructive">Enter the litres as a number.</p>
+        )}
+      </div>
+
+      <div>
+        <Label>Odometer at the pump (optional)</Label>
+        <Input inputMode="numeric" placeholder="Optional" {...register('fill_odo')} />
+      </div>
+
+      <div>
+        <Label>Comment (optional)</Label>
+        <Input placeholder="HP POWER 95" {...register('comment')} />
+      </div>
+
+      <Button type="submit" className="w-full" disabled={formState.isSubmitting}>
+        {formState.isSubmitting ? 'Saving…' : 'Save'}
+      </Button>
+    </form>
+  );
+}
+
+function subLine(f: { fillOdo: number | null; row: MileageRow }): string {
+  return [f.fillOdo !== null ? `Filled at ${fmtOdo(f.fillOdo)} km` : '', f.row.comment ?? '']
+    .filter((p) => p !== '')
+    .join(' · ');
+}
+
+function fmtOdo(n: number | null): string {
+  if (n === null) return '—';
+  return n.toLocaleString('en-IN', { maximumFractionDigits: 0 });
+}
