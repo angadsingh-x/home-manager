@@ -11,8 +11,8 @@ import { NativeSelect } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/PageHeader';
-import { cn, localDay } from '@/lib/utils';
-import { DEFAULT_VEHICLE, fillsFor, highestReserve, summarise, toNum, vehicleOf, type Fill } from '@/lib/mileage';
+import { cn } from '@/lib/utils';
+import { DEFAULT_VEHICLE, dayOf, fillsFor, highestReserve, summarise, toNum, vehicleOf, type Fill } from '@/lib/mileage';
 import type { MileageRow } from '@/types';
 
 const NEW_VEHICLE = '__new__';
@@ -395,7 +395,7 @@ function subLine(f: Fill): string {
 }
 
 function fmtDay(v: unknown): string {
-  const s = localDay(v);
+  const s = dayOf(v);
   if (!s) return '';
   try {
     const d = parseISO(s);
