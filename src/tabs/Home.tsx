@@ -7,6 +7,7 @@ import { useAuth } from '@/auth/useAuth';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/PageHeader';
+import { localDay } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import type { CalendarRow, LeaveRow } from '@/types';
 
@@ -125,14 +126,14 @@ function ThisWeekCard() {
     const byDate = new Map<string, { leaves: LeaveRow[]; events: CalendarRow[] }>();
     for (const l of leavesQ.data ?? []) {
       if (!within(l.date)) continue;
-      const key = String(l.date).slice(0, 10);
+      const key = localDay(l.date);
       const e = byDate.get(key) ?? { leaves: [], events: [] };
       e.leaves.push(l);
       byDate.set(key, e);
     }
     for (const ev of eventsQ.data ?? []) {
       if (!within(ev.start)) continue;
-      const key = String(ev.start).slice(0, 10);
+      const key = localDay(ev.start);
       const e = byDate.get(key) ?? { leaves: [], events: [] };
       e.events.push(ev);
       byDate.set(key, e);

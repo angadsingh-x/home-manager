@@ -9,7 +9,7 @@ import { NativeSelect } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/PageHeader';
-import { cn } from '@/lib/utils';
+import { cn, localDay } from '@/lib/utils';
 import type { LeavePerson, LeaveRow, LeaveShift, LeaveType } from '@/types';
 
 interface FormValues {
@@ -160,17 +160,6 @@ function fmtMonth(key: string) {
   } catch {
     return key;
   }
-}
-
-// Sheets hands back date cells as UTC ISO timestamps (2026-09-30T18:30:00.000Z
-// for a 1 Oct leave entered in IST), so slicing the raw string puts the leave in
-// the previous day and month. Normalise to a local yyyy-MM-dd first so grouping,
-// sorting and the date label all agree.
-function localDay(v: unknown): string {
-  const s = String(v ?? '');
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const d = new Date(s);
-  return isNaN(d.getTime()) ? s.slice(0, 10) : format(d, 'yyyy-MM-dd');
 }
 
 function byDateDesc(a: LeaveRow, b: LeaveRow) {
