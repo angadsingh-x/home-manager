@@ -5,8 +5,11 @@ Mobile-first PWA-ish web app for two people to coordinate household life. Five t
 1. **Home** — what's happening today and tomorrow.
 2. **Leaves** — track maid + cook (two shifts) leaves.
 3. **Shopping** — shared shopping list.
-4. **Calendar** — shared events/tasks both people should see.
+4. **Mileage** — fuel log per vehicle; kmpl derived from the next reserve reading.
 5. **Things to remember** — free-form notes (gas no., bill nos., Wi-Fi password…).
+
+(The Calendar tab was replaced by Mileage. The `calendar` sheet and the Home
+tab's today/tomorrow events are untouched.)
 
 Database is a **Google Sheet**; backend is a **Google Apps Script web app**; frontend is a **React + Vite static site** hosted on **GitHub Pages**.
 
@@ -31,7 +34,7 @@ Database is a **Google Sheet**; backend is a **Google Apps Script web app**; fro
 ### 1. Backend (Sheet + Apps Script)
 
 Follow `apps-script/README.md`. You'll end up with:
-- A spreadsheet with 5 tabs (`users`, `leaves`, `shopping`, `calendar`, `things`).
+- A spreadsheet with 6 tabs (`users`, `leaves`, `shopping`, `calendar`, `things`, `mileage`).
 - An OAuth Web Client ID.
 - A deployed Apps Script `/exec` URL.
 
@@ -124,8 +127,8 @@ home-manager/
 │   ├── api/             # client.ts (fetch wrapper) + hooks.ts (TanStack Query)
 │   ├── auth/            # GoogleOAuthProvider + sign-in screen
 │   ├── components/      # ui/, BottomNav, PageHeader
-│   ├── tabs/            # Home, Leaves, Shopping, Calendar, Things
-│   ├── lib/             # cn() helper
+│   ├── tabs/            # Home, Leaves, Shopping, Mileage, Things
+│   ├── lib/             # cn(), localDay(), mileage maths
 │   ├── App.tsx          # auth gate + routes
 │   ├── main.tsx
 │   ├── registerSW.ts    # registers the service worker in production
