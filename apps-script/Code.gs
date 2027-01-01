@@ -38,7 +38,10 @@ function doPost(e) {
       default:       return json({ error: 'bad_action' }, 400);
     }
   } catch (err) {
-    return json({ error: 'server_error', message: String(err && err.message || err) }, 500);
+    const msg = String(err && err.message || err);
+    // A missing sheet tab is a setup problem the app can explain, not a crash.
+    if (msg.indexOf('tab_missing') === 0) return json({ error: 'tab_missing', message: msg }, 400);
+    return json({ error: 'server_error', message: msg }, 500);
   }
 }
 
