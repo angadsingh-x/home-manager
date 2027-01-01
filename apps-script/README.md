@@ -32,6 +32,34 @@ Seed two rows for the two allowed accounts (role = `admin` or `user`).
 **`things`**
 | id | label | value | category | updated_by | updated_at |
 
+**`mileage`** — one row per fill. Column order matters: it is set up so imported
+history can be pasted straight in (see below).
+
+| reserve_odo | litres | fill_odo | comment | vehicle | id | created_by | created_at |
+
+- `reserve_odo` — odometer when reserve was hit. Required.
+- `litres` — litres filled at that fill. Required.
+- `fill_odo` — odometer at the pump. Optional, recorded but not used in any maths yet.
+- `comment` — free text (fuel brand, "engine work", …). Optional.
+- `vehicle` — blank means the bike. Any other value becomes its own vehicle in the app.
+- `id`, `created_by`, `created_at` — leave blank. The app writes `id`; the script
+  backfills ids for pasted rows on first read.
+
+There is deliberately no kmpl column: kmpl is derived as
+`(next reserve_odo − this reserve_odo) ÷ litres`, so imported rows and new rows
+compute the same way. The newest row shows as "Running" until the next fill.
+
+#### Importing existing history
+
+1. Insert a sheet named exactly `mileage` and paste the header row above into `A1`.
+2. Select `A2` and paste your first three columns — reached reserve, litres, pump
+   odometer — in that order. Numbers must be plain (`18052`, `4.60`), not
+   `18,052 km`; blank cells are fine for the optional odometer.
+3. Select `D2` and paste your comments column.
+4. Leave `E`–`H` blank (or put a vehicle name in `E` for a non-bike row).
+5. Open the Mileage tab. Rows are sorted by odometer, so the sheet order doesn't
+   matter, and ids are filled in on that first read so rows can be deleted.
+
 Copy the spreadsheet ID from the URL (`/spreadsheets/d/<SHEET_ID>/edit`).
 
 ### 2. Create OAuth Web Client ID
