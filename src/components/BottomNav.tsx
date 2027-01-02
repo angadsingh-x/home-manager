@@ -1,12 +1,12 @@
 import { NavLink } from 'react-router-dom';
-import { Home, CalendarCheck, ShoppingBasket, Calendar, NotebookPen } from 'lucide-react';
+import { Home, CalendarCheck, ShoppingBasket, Fuel, NotebookPen } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const items = [
   { to: '/', label: 'Home', icon: Home, end: true },
   { to: '/leaves', label: 'Leaves', icon: CalendarCheck },
   { to: '/shopping', label: 'Shop', icon: ShoppingBasket },
-  { to: '/calendar', label: 'Calendar', icon: Calendar },
+  { to: '/mileage', label: 'Mileage', icon: Fuel },
   { to: '/things', label: 'Notes', icon: NotebookPen },
 ];
 

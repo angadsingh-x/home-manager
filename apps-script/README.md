@@ -32,6 +32,68 @@ Seed two rows for the two allowed accounts (role = `admin` or `user`).
 **`things`**
 | id | label | value | category | updated_by | updated_at |
 
+**`mileage`** — one row per fill-up. Column order matters: it is laid out so five
+years of history can be pasted straight in from a column of reserve readings, a
+column of litres and a column of comments.
+
+| reserve_odo | litres | fill_odo | comment | filled_on | vehicle | id | created_by | created_at |
+
+| Column | What goes in it | Format |
+| --- | --- | --- | --- | --- |
+| `reserve_odo` | Odometer when you hit reserve | Whole number, no units, no separators: `18052` |
+| `litres` | Litres filled at that fill | Decimal with a dot: `4.60` |
+| `fill_odo` | Odometer at the pump | Whole number, or blank |
+| `comment` | Free text (fuel brand, work done, …) | Anything, or blank |
+| `filled_on` | Date the fill was logged | Leave blank when importing. The app writes `2027-01-02` for new fills |
+| `vehicle` | Which vehicle | Blank means the bike. Any other text becomes its own vehicle |
+| `id` | Row id, used by the app to delete a row | Leave blank. The script fills it in on first read |
+| `created_by`, `created_at` | Who/when the row was written | Leave blank. The script fills them in |
+
+Cells must be numbers, not text: `18052` and `4.60`, not `18,052 km` or `4.60 L`.
+A text cell in `reserve_odo` or `litres` is skipped rather than guessed at, so that
+row shows no kmpl.
+
+There is deliberately no kmpl column. kmpl is derived as
+`(next reserve_odo − this reserve_odo) ÷ litres`, so imported rows and new rows
+compute the same way, and the newest row reads as "Running" until the next fill.
+
+#### Importing existing history
+
+1. In the dashboard spreadsheet, add a sheet named exactly `mileage`.
+2. Paste this header row into `A1` (tab-separated, one line):
+
+   ```
+   reserve_odo	litres	fill_odo	comment	filled_on	vehicle	id	created_by	created_at
+   ```
+
+3. Select `A2` and paste your first three columns in order: reached reserve,
+   litres, pump odometer. Leave the pump odometer column empty if you didn't
+   record it.
+4. Select `D2` and paste your comments column.
+5. Leave `E2` to `I` empty.
+6. Open the Mileage tab. Rows are sorted by odometer, so the order you pasted them
+   in doesn't matter. Ids are written on that first read, which is what lets you
+   delete a row from the app later.
+
+Drop your old `Mileage (kmpl)` column rather than pasting it: it would land in
+`comment`, and the app computes kmpl itself.
+
+#### Deploying the Mileage change
+
+Order matters only in that the frontend degrades clearly if it runs ahead of the
+backend — it never writes anything while the backend is stale.
+
+1. Create the `mileage` sheet and paste your history (above).
+2. Open https://script.google.com → the home-manager project → replace `Code.gs`
+   with the full contents of `apps-script/Code.gs` from this repo.
+3. Deploy → Manage deployments → pencil icon → Version: **New version** → Deploy.
+   The same `/exec` URL keeps working, so no env change is needed.
+4. Deploy the frontend as usual (`npm run deploy`).
+
+If the site is live but step 2–3 isn't done yet, the Mileage tab says the backend
+hasn't been updated and disables adding, instead of showing an empty log. If the
+script is deployed but the sheet is missing, it says the sheet is missing.
+
 Copy the spreadsheet ID from the URL (`/spreadsheets/d/<SHEET_ID>/edit`).
 
 ### 2. Create OAuth Web Client ID

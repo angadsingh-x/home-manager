@@ -7,7 +7,7 @@ import { apiCall, ApiError } from './api/client';
 import { HomeTab } from './tabs/Home';
 import { LeavesTab } from './tabs/Leaves';
 import { ShoppingTab } from './tabs/Shopping';
-import { CalendarTab } from './tabs/Calendar';
+import { MileageTab } from './tabs/Mileage';
 import { ThingsTab } from './tabs/Things';
 
 function AuthorizedShell() {
@@ -45,7 +45,7 @@ function AuthorizedShell() {
         <Route path="/" element={<HomeTab />} />
         <Route path="/leaves" element={<LeavesTab />} />
         <Route path="/shopping" element={<ShoppingTab />} />
-        <Route path="/calendar" element={<CalendarTab />} />
+        <Route path="/mileage" element={<MileageTab />} />
         <Route path="/things" element={<ThingsTab />} />
       </Routes>
       <BottomNav />
