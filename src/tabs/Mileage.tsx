@@ -67,10 +67,13 @@ export function MileageTab() {
   const method: Method = methods.get(vehicle) ?? 'reserve';
   const canSetMethod = !vehiclesQ.error;
 
-  const setMethod = (m: Method) => {
-    const existing = (vehiclesQ.data ?? []).find((r) => String(r.vehicle ?? '').trim() === vehicle);
+  // One setter for both places that change it: the control on the list and the
+  // one in the add form. Both write the vehicle's row in the vehicles sheet, so
+  // there is a single source of truth.
+  const setMethod = (forVehicle: string, m: Method) => {
+    const existing = (vehiclesQ.data ?? []).find((r) => String(r.vehicle ?? '').trim() === forVehicle);
     if (existing && existing.id) updateVehicle.mutate({ id: existing.id, data: { method: m } });
-    else addVehicle.mutate({ vehicle, method: m });
+    else addVehicle.mutate({ vehicle: forVehicle, method: m });
   };
 
   const fills = useMemo(() => fillsFor(data ?? [], vehicle, method), [data, vehicle, method]);
@@ -97,6 +100,9 @@ export function MileageTab() {
                 vehicles={vehicles}
                 defaultVehicle={vehicle}
                 maxReserve={maxReserve}
+                methods={methods}
+                canSetMethod={canSetMethod}
+                onSetMethod={setMethod}
                 onSubmit={async (v) => {
                   await add.mutateAsync(v);
                   if (typeof v.vehicle === 'string') setPicked(v.vehicle);
@@ -153,7 +159,7 @@ export function MileageTab() {
                     <button
                       key={m}
                       type="button"
-                      onClick={() => setMethod(m)}
+                      onClick={() => setMethod(vehicle, m)}
                       className={cn(
                         'px-3 py-1 capitalize transition-colors',
                         method === m ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent',
@@ -331,11 +337,17 @@ function FillForm({
   vehicles,
   defaultVehicle,
   maxReserve,
+  methods,
+  canSetMethod,
+  onSetMethod,
   onSubmit,
 }: {
   vehicles: string[];
   defaultVehicle: string;
   maxReserve: number | null;
+  methods: Map<string, Method>;
+  canSetMethod: boolean;
+  onSetMethod: (vehicle: string, m: Method) => void;
   onSubmit: (v: Partial<MileageRow>) => Promise<void>;
 }) {
   const { register, handleSubmit, watch, formState } = useForm<FormValues>({
@@ -387,6 +399,29 @@ function FillForm({
         <div>
           <Label>New vehicle name</Label>
           <Input placeholder="e.g. Car" {...register('newVehicle', { required: true })} autoFocus />
+        </div>
+      )}
+
+      {canSetMethod && choice !== NEW_VEHICLE && (
+        <div className="flex items-center justify-between gap-2">
+          <Label>How kmpl is measured</Label>
+          <div className="flex overflow-hidden rounded-full border border-border text-xs">
+            {(['reserve', 'tankful'] as Method[]).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => onSetMethod(choice, m)}
+                className={cn(
+                  'px-3 py-1 capitalize transition-colors',
+                  (methods.get(choice) ?? 'reserve') === m
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:bg-accent',
+                )}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
