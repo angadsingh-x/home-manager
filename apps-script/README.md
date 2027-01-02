@@ -57,6 +57,29 @@ There is deliberately no kmpl column. kmpl is derived as
 `(next reserve_odo − this reserve_odo) ÷ litres`, so imported rows and new rows
 compute the same way, and the newest row reads as "Running" until the next fill.
 
+**`vehicles`** — optional. One row per vehicle that is not logged at reserve. A
+vehicle with no row here, or a blank `method`, is measured at reserve.
+
+| vehicle | method | id |
+| --- | --- | --- |
+| Jawa | tankful | |
+
+- `vehicle` — the name exactly as it appears in the mileage sheet's `vehicle` column.
+- `method` — `reserve` or `tankful`. Anything else reads as `reserve`.
+- `id` — leave blank; the script writes it on first read.
+
+`reserve` (the default): kmpl = (next reserve − this reserve) ÷ litres filled at
+this fill. The newest fill stays unmeasured until the next one.
+
+`tankful`: kmpl = (this odometer − previous odometer) ÷ litres filled at this
+fill, because the tank is full at both ends, so what you put in at the second
+fill is what you burned between them. The first fill is the baseline and is
+unmeasured.
+
+The Mileage tab has a Method switch per vehicle that writes to this sheet, so it
+only has to exist; you don't have to type in it. If the sheet is missing, every
+vehicle reads as reserve and the switch is hidden.
+
 #### Importing existing history
 
 1. In the dashboard spreadsheet, add a sheet named exactly `mileage`.
@@ -83,7 +106,8 @@ Drop your old `Mileage (kmpl)` column rather than pasting it: it would land in
 Order matters only in that the frontend degrades clearly if it runs ahead of the
 backend — it never writes anything while the backend is stale.
 
-1. Create the `mileage` sheet and paste your history (above).
+1. Create the `mileage` sheet and paste your history (above), and add an empty
+   `vehicles` sheet if you want the per-vehicle method switch.
 2. Open https://script.google.com → the home-manager project → replace `Code.gs`
    with the full contents of `apps-script/Code.gs` from this repo.
 3. Deploy → Manage deployments → pencil icon → Version: **New version** → Deploy.
