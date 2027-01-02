@@ -2,7 +2,7 @@
  * Home Manager — Google Apps Script backend.
  *
  * Required Script Properties (Project Settings → Script properties):
- *   SHEET_ID         The ID of the Google Sheet that holds users/leaves/shopping/calendar/things/mileage tabs.
+ *   SHEET_ID         The ID of the Google Sheet that holds users/leaves/shopping/calendar/things/mileage/vehicles tabs.
  *   ALLOWED_AUD      The OAuth 2.0 Web client ID; must match the `aud` claim on incoming ID tokens.
  *
  * Deploy as: Web app, Execute as: Me, Who has access: Anyone (auth is enforced inside the script).
@@ -10,7 +10,7 @@
 
 // Tabs the app may read and write. Never add 'users' here: it is the
 // sign-in allowlist and is edited by hand in the Sheet only.
-const TABS = ['leaves', 'shopping', 'calendar', 'things', 'mileage'];
+const TABS = ['leaves', 'shopping', 'calendar', 'things', 'mileage', 'vehicles'];
 
 function doPost(e) {
   try {
