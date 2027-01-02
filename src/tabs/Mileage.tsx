@@ -151,26 +151,7 @@ export function MileageTab() {
               ))}
             </div>
 
-            {canSetMethod && (
-              <div className="flex items-center justify-between gap-2 px-1">
-                <p className="text-xs uppercase tracking-wide text-muted-foreground">Method</p>
-                <div className="flex overflow-hidden rounded-full border border-border text-xs">
-                  {(['reserve', 'tankful'] as Method[]).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setMethod(vehicle, m)}
-                      className={cn(
-                        'px-3 py-1 capitalize transition-colors',
-                        method === m ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent',
-                      )}
-                    >
-                      {m}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+            <p className="px-1 text-xs text-muted-foreground">kmpl measured at {method}</p>
 
             {isLoading ? (
               <>
