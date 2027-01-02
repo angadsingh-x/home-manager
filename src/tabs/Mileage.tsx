@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Plus, Trash2 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
-import { useAddRow, useDeleteRow, useRows, useUpdateRow } from '@/api/hooks';
+import { useAddRow, useDeleteRow, useRows } from '@/api/hooks';
 import { ApiError } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -47,7 +47,6 @@ export function MileageTab() {
   const add = useAddRow('mileage');
   const del = useDeleteRow('mileage');
   const addVehicle = useAddRow('vehicles');
-  const updateVehicle = useUpdateRow('vehicles');
 
   const setup = setupState(error);
 
@@ -66,15 +65,6 @@ export function MileageTab() {
   const methods = useMemo(() => vehicleMethods(vehiclesQ.data ?? []), [vehiclesQ.data]);
   const method: Method = methods.get(vehicle) ?? 'reserve';
   const canSetMethod = !vehiclesQ.error;
-
-  // One setter for both places that change it: the control on the list and the
-  // one in the add form. Both write the vehicle's row in the vehicles sheet, so
-  // there is a single source of truth.
-  const setMethod = (forVehicle: string, m: Method) => {
-    const existing = (vehiclesQ.data ?? []).find((r) => String(r.vehicle ?? '').trim() === forVehicle);
-    if (existing && existing.id) updateVehicle.mutate({ id: existing.id, data: { method: m } });
-    else addVehicle.mutate({ vehicle: forVehicle, method: m });
-  };
 
   const fills = useMemo(() => fillsFor(data ?? [], vehicle, method), [data, vehicle, method]);
   const stats = useMemo(() => summarise(fills), [fills]);
@@ -102,9 +92,13 @@ export function MileageTab() {
                 maxReserve={maxReserve}
                 methods={methods}
                 canSetMethod={canSetMethod}
-                onSetMethod={setMethod}
-                onSubmit={async (v) => {
+                onSubmit={async (v, meta) => {
                   await add.mutateAsync(v);
+                  // The method is only a decision when the vehicle is new. Write
+                  // its row once, then it is a fact about the vehicle.
+                  if (meta.isNew && meta.method !== 'reserve' && typeof v.vehicle === 'string') {
+                    addVehicle.mutate({ vehicle: v.vehicle, method: meta.method });
+                  }
                   if (typeof v.vehicle === 'string') setPicked(v.vehicle);
                   setOpen(false);
                 }}
@@ -320,7 +314,6 @@ function FillForm({
   maxReserve,
   methods,
   canSetMethod,
-  onSetMethod,
   onSubmit,
 }: {
   vehicles: string[];
@@ -328,9 +321,9 @@ function FillForm({
   maxReserve: number | null;
   methods: Map<string, Method>;
   canSetMethod: boolean;
-  onSetMethod: (vehicle: string, m: Method) => void;
-  onSubmit: (v: Partial<MileageRow>) => Promise<void>;
+  onSubmit: (v: Partial<MileageRow>, meta: { method: Method; isNew: boolean }) => Promise<void>;
 }) {
+  const [newMethod, setNewMethod] = useState<Method>('reserve');
   const { register, handleSubmit, watch, formState } = useForm<FormValues>({
     defaultValues: {
       vehicle: defaultVehicle,
@@ -343,7 +336,8 @@ function FillForm({
     },
   });
   const choice = watch('vehicle');
-  const isTankful = (methods.get(choice) ?? 'reserve') === 'tankful';
+  const existingMethod: Method = methods.get(choice) ?? 'reserve';
+  const isTankful = (choice === NEW_VEHICLE ? newMethod : existingMethod) === 'tankful';
   const typedReserve = toNum(watch('reserve_odo'));
   const looksLow = typedReserve !== null && maxReserve !== null && typedReserve <= maxReserve;
 
@@ -355,14 +349,17 @@ function FillForm({
         const reserve = toNum(v.reserve_odo);
         const litres = toNum(v.litres);
         if (!name || reserve === null || litres === null) return;
-        await onSubmit({
-          vehicle: name,
-          reserve_odo: reserve,
-          litres,
-          fill_odo: isTankful ? '' : toNum(v.fill_odo) ?? '',
-          filled_on: v.filled_on,
-          comment: v.comment.trim(),
-        });
+        await onSubmit(
+          {
+            vehicle: name,
+            reserve_odo: reserve,
+            litres,
+            fill_odo: isTankful ? '' : toNum(v.fill_odo) ?? '',
+            filled_on: v.filled_on,
+            comment: v.comment.trim(),
+          },
+          { method: choice === NEW_VEHICLE ? newMethod : existingMethod, isNew: choice === NEW_VEHICLE },
+        );
       })}
     >
       <div>
@@ -384,7 +381,7 @@ function FillForm({
         </div>
       )}
 
-      {canSetMethod && choice !== NEW_VEHICLE && (
+      {choice === NEW_VEHICLE && canSetMethod ? (
         <div className="flex items-center justify-between gap-2">
           <Label>How kmpl is measured</Label>
           <div className="flex overflow-hidden rounded-full border border-border text-xs">
@@ -392,12 +389,10 @@ function FillForm({
               <button
                 key={m}
                 type="button"
-                onClick={() => onSetMethod(choice, m)}
+                onClick={() => setNewMethod(m)}
                 className={cn(
                   'px-3 py-1 capitalize transition-colors',
-                  (methods.get(choice) ?? 'reserve') === m
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:bg-accent',
+                  newMethod === m ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent',
                 )}
               >
                 {m}
@@ -405,6 +400,10 @@ function FillForm({
             ))}
           </div>
         </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          kmpl measured at {choice === NEW_VEHICLE ? 'reserve' : existingMethod}
+        </p>
       )}
 
       <div>
