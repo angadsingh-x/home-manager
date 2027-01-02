@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Plus, Trash2 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
-import { useAddRow, useDeleteRow, useRows } from '@/api/hooks';
+import { useAddRow, useDeleteRow, useRows, useUpdateRow } from '@/api/hooks';
 import { ApiError } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -12,7 +12,18 @@ import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/PageHeader';
 import { cn } from '@/lib/utils';
-import { DEFAULT_VEHICLE, dayOf, fillsFor, highestReserve, summarise, toNum, vehicleOf, type Fill } from '@/lib/mileage';
+import {
+  DEFAULT_VEHICLE,
+  dayOf,
+  fillsFor,
+  highestReserve,
+  summarise,
+  toNum,
+  vehicleMethods,
+  vehicleOf,
+  type Fill,
+  type Method,
+} from '@/lib/mileage';
 import type { MileageRow } from '@/types';
 
 const NEW_VEHICLE = '__new__';
@@ -32,8 +43,11 @@ export function MileageTab() {
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const { data, isLoading, error, refetch } = useRows('mileage');
+  const vehiclesQ = useRows('vehicles');
   const add = useAddRow('mileage');
   const del = useDeleteRow('mileage');
+  const addVehicle = useAddRow('vehicles');
+  const updateVehicle = useUpdateRow('vehicles');
 
   const setup = setupState(error);
 
@@ -45,7 +59,21 @@ export function MileageTab() {
   }, [data]);
 
   const vehicle = picked && vehicles.includes(picked) ? picked : vehicles[0];
-  const fills = useMemo(() => fillsFor(data ?? [], vehicle), [data, vehicle]);
+
+  // The method is stored per vehicle in the vehicles sheet. If that sheet isn't
+  // readable yet (not created, or the script not redeployed) everything stays on
+  // reserve, which is what every row did before this setting existed.
+  const methods = useMemo(() => vehicleMethods(vehiclesQ.data ?? []), [vehiclesQ.data]);
+  const method: Method = methods.get(vehicle) ?? 'reserve';
+  const canSetMethod = !vehiclesQ.error;
+
+  const setMethod = (m: Method) => {
+    const existing = (vehiclesQ.data ?? []).find((r) => String(r.vehicle ?? '').trim() === vehicle);
+    if (existing && existing.id) updateVehicle.mutate({ id: existing.id, data: { method: m } });
+    else addVehicle.mutate({ vehicle, method: m });
+  };
+
+  const fills = useMemo(() => fillsFor(data ?? [], vehicle, method), [data, vehicle, method]);
   const stats = useMemo(() => summarise(fills), [fills]);
   const maxReserve = useMemo(() => highestReserve(fills), [fills]);
   const lastFill = fills.find((f) => f.kmpl !== null) ?? null;
@@ -117,6 +145,27 @@ export function MileageTab() {
               ))}
             </div>
 
+            {canSetMethod && (
+              <div className="flex items-center justify-between gap-2 px-1">
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Method</p>
+                <div className="flex overflow-hidden rounded-full border border-border text-xs">
+                  {(['reserve', 'tankful'] as Method[]).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setMethod(m)}
+                      className={cn(
+                        'px-3 py-1 capitalize transition-colors',
+                        method === m ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent',
+                      )}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {isLoading ? (
               <>
                 <Card>
@@ -138,11 +187,11 @@ export function MileageTab() {
               </>
             ) : (
               <>
-                <SummaryCard stats={stats} lastKmpl={lastFill?.kmpl ?? null} />
+                <SummaryCard stats={stats} lastKmpl={lastFill?.kmpl ?? null} method={method} />
 
                 {fills.length === 0 && !error && (
                   <p className="text-sm text-muted-foreground">
-                    No fills yet. Add one next time you hit reserve — kmpl works itself out on the following fill.
+                    No fills yet. Add one next time you fill up — kmpl works itself out from the fill after it.
                   </p>
                 )}
 
@@ -168,7 +217,7 @@ export function MileageTab() {
                       </div>
                       <div className="shrink-0 text-right">
                         {f.kmpl === null ? (
-                          <span className="text-xs text-muted-foreground">Running</span>
+                          <span className="text-xs text-muted-foreground">{method === 'tankful' ? 'Start' : 'Running'}</span>
                         ) : (
                           <>
                             <span className="text-base font-semibold tabular-nums">{f.kmpl.toFixed(2)}</span>
@@ -229,9 +278,11 @@ function SetupCard({ kind, onRetry }: { kind: 'backend' | 'sheet'; onRetry: () =
 function SummaryCard({
   stats,
   lastKmpl,
+  method,
 }: {
   stats: ReturnType<typeof summarise>;
   lastKmpl: number | null;
+  method: Method;
 }) {
   return (
     <Card>
@@ -257,7 +308,9 @@ function SummaryCard({
           </div>
         </div>
         <p className="mt-3 border-t border-border pt-2 text-xs text-muted-foreground">
-          kmpl = distance to your next reserve ÷ litres filled at this fill.
+          {method === 'tankful'
+            ? 'kmpl = distance since your last fill ÷ litres filled at this fill.'
+            : 'kmpl = distance to your next reserve ÷ litres filled at this fill.'}
         </p>
       </CardContent>
     </Card>
