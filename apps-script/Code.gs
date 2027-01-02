@@ -8,7 +8,9 @@
  * Deploy as: Web app, Execute as: Me, Who has access: Anyone (auth is enforced inside the script).
  */
 
-const TABS = ['users', 'leaves', 'shopping', 'calendar', 'things', 'mileage'];
+// Tabs the app may read and write. Never add 'users' here: it is the
+// sign-in allowlist and is edited by hand in the Sheet only.
+const TABS = ['leaves', 'shopping', 'calendar', 'things', 'mileage'];
 
 function doPost(e) {
   try {
