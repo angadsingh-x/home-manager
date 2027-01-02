@@ -343,6 +343,7 @@ function FillForm({
     },
   });
   const choice = watch('vehicle');
+  const isTankful = (methods.get(choice) ?? 'reserve') === 'tankful';
   const typedReserve = toNum(watch('reserve_odo'));
   const looksLow = typedReserve !== null && maxReserve !== null && typedReserve <= maxReserve;
 
@@ -358,7 +359,7 @@ function FillForm({
           vehicle: name,
           reserve_odo: reserve,
           litres,
-          fill_odo: toNum(v.fill_odo) ?? '',
+          fill_odo: isTankful ? '' : toNum(v.fill_odo) ?? '',
           filled_on: v.filled_on,
           comment: v.comment.trim(),
         });
@@ -407,7 +408,7 @@ function FillForm({
       )}
 
       <div>
-        <Label>Odometer when you hit reserve</Label>
+        <Label>{isTankful ? 'Odometer when you filled up' : 'Odometer when you hit reserve'}</Label>
         <Input
           inputMode="numeric"
           placeholder="19067"
@@ -435,10 +436,12 @@ function FillForm({
         )}
       </div>
 
-      <div>
-        <Label>Odometer at the pump (optional)</Label>
-        <Input inputMode="numeric" placeholder="Optional" {...register('fill_odo')} />
-      </div>
+      {!isTankful && (
+        <div>
+          <Label>Odometer at the pump (optional)</Label>
+          <Input inputMode="numeric" placeholder="Optional" {...register('fill_odo')} />
+        </div>
+      )}
 
       <div>
         <Label>Date</Label>
