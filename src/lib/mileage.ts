@@ -1,8 +1,36 @@
 import { format } from 'date-fns';
-import type { MileageRow } from '@/types';
+import type { MileageRow, VehicleRow } from '@/types';
 
 /** Rows imported or added without a vehicle name belong to the bike. */
 export const DEFAULT_VEHICLE = 'Bike';
+
+/**
+ * How a vehicle's kmpl is measured.
+ *
+ * reserve: fill when you hit reserve, so the litres you put in are the ones
+ *   that carry you to the next reserve. kmpl = (next reserve − this reserve) ÷
+ *   this fill's litres. The newest fill has no next yet, so it is unmeasured.
+ * tankful: fill to full every time, so the fuel burned between two fills is
+ *   what went in at the second one. kmpl = (this odometer − previous odometer) ÷
+ *   this fill's litres. The first fill is the baseline, so it is unmeasured.
+ */
+export type Method = 'reserve' | 'tankful';
+
+/** Anything that isn't a recognisable 'tankful' is logged at reserve. */
+export function methodOf(v: unknown): Method {
+  return String(v ?? '').trim().toLowerCase() === 'tankful' ? 'tankful' : 'reserve';
+}
+
+/** Vehicle name -> method, from the vehicles sheet. Names are matched trimmed. */
+export function vehicleMethods(rows: VehicleRow[]): Map<string, Method> {
+  const out = new Map<string, Method>();
+  for (const r of rows) {
+    const name = String(r.vehicle ?? '').trim();
+    if (name === '') continue;
+    out.set(name, methodOf(r.method));
+  }
+  return out;
+}
 
 /**
  * Sheets hands numbers back as numbers, but imported/pasted cells can arrive as
@@ -44,19 +72,18 @@ export interface Fill {
   litres: number | null;
   /** Odometer at the pump, when he logged it. */
   fillOdo: number | null;
-  /** Distance covered by this fill's litres: the gap to the next reserve. */
+  /** The interval this fill's litres are divided into. See Method. */
   distance: number | null;
-  /** null while this is the newest fill — it has no next reserve yet. */
+  /** null on the one row the method can't measure: newest for reserve, first for tankful. */
   kmpl: number | null;
 }
 
 /**
- * kmpl for a fill = (next reserve odometer − this reserve odometer) ÷ litres
- * filled at this fill. So the newest fill stays "running" until he next hits
- * reserve, and a fill's number only ever depends on its own litres and the
- * next reading. Nothing is stored, so imported rows compute exactly like new ones.
+ * Pairs each fill with the reading its litres are measured against: the next
+ * one for reserve, the previous one for tankful. Nothing is stored, so pasted
+ * history and new fills compute the same way.
  */
-export function fillsFor(rows: MileageRow[], vehicle: string): Fill[] {
+export function fillsFor(rows: MileageRow[], vehicle: string, method: Method = 'reserve'): Fill[] {
   const parsed: Array<Omit<Fill, 'distance' | 'kmpl'>> = rows
     .filter((r) => vehicleOf(r) === vehicle)
     .map((r) => ({
@@ -77,11 +104,16 @@ export function fillsFor(rows: MileageRow[], vehicle: string): Fill[] {
   });
 
   const out: Fill[] = sorted.map((f, i) => {
+    const prev = sorted[i - 1];
     const next = sorted[i + 1];
-    const distance =
-      f.reserve !== null && next && next.reserve !== null && next.reserve > f.reserve
-        ? next.reserve - f.reserve
-        : null;
+    let distance: number | null = null;
+    if (method === 'tankful') {
+      if (f.reserve !== null && prev && prev.reserve !== null && f.reserve > prev.reserve) {
+        distance = f.reserve - prev.reserve;
+      }
+    } else if (f.reserve !== null && next && next.reserve !== null && next.reserve > f.reserve) {
+      distance = next.reserve - f.reserve;
+    }
     const kmpl = distance !== null && f.litres !== null && f.litres > 0 ? distance / f.litres : null;
     return { ...f, distance, kmpl };
   });

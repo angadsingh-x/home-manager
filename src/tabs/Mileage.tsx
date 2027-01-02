@@ -12,7 +12,18 @@ import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/PageHeader';
 import { cn } from '@/lib/utils';
-import { DEFAULT_VEHICLE, dayOf, fillsFor, highestReserve, summarise, toNum, vehicleOf, type Fill } from '@/lib/mileage';
+import {
+  DEFAULT_VEHICLE,
+  dayOf,
+  fillsFor,
+  highestReserve,
+  summarise,
+  toNum,
+  vehicleMethods,
+  vehicleOf,
+  type Fill,
+  type Method,
+} from '@/lib/mileage';
 import type { MileageRow } from '@/types';
 
 const NEW_VEHICLE = '__new__';
@@ -32,8 +43,10 @@ export function MileageTab() {
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const { data, isLoading, error, refetch } = useRows('mileage');
+  const vehiclesQ = useRows('vehicles');
   const add = useAddRow('mileage');
   const del = useDeleteRow('mileage');
+  const addVehicle = useAddRow('vehicles');
 
   const setup = setupState(error);
 
@@ -45,7 +58,15 @@ export function MileageTab() {
   }, [data]);
 
   const vehicle = picked && vehicles.includes(picked) ? picked : vehicles[0];
-  const fills = useMemo(() => fillsFor(data ?? [], vehicle), [data, vehicle]);
+
+  // The method is stored per vehicle in the vehicles sheet. If that sheet isn't
+  // readable yet (not created, or the script not redeployed) everything stays on
+  // reserve, which is what every row did before this setting existed.
+  const methods = useMemo(() => vehicleMethods(vehiclesQ.data ?? []), [vehiclesQ.data]);
+  const method: Method = methods.get(vehicle) ?? 'reserve';
+  const canSetMethod = !vehiclesQ.error;
+
+  const fills = useMemo(() => fillsFor(data ?? [], vehicle, method), [data, vehicle, method]);
   const stats = useMemo(() => summarise(fills), [fills]);
   const maxReserve = useMemo(() => highestReserve(fills), [fills]);
   const lastFill = fills.find((f) => f.kmpl !== null) ?? null;
@@ -69,8 +90,15 @@ export function MileageTab() {
                 vehicles={vehicles}
                 defaultVehicle={vehicle}
                 maxReserve={maxReserve}
-                onSubmit={async (v) => {
+                methods={methods}
+                canSetMethod={canSetMethod}
+                onSubmit={async (v, meta) => {
                   await add.mutateAsync(v);
+                  // The method is only a decision when the vehicle is new. Write
+                  // its row once, then it is a fact about the vehicle.
+                  if (meta.isNew && meta.method !== 'reserve' && typeof v.vehicle === 'string') {
+                    addVehicle.mutate({ vehicle: v.vehicle, method: meta.method });
+                  }
                   if (typeof v.vehicle === 'string') setPicked(v.vehicle);
                   setOpen(false);
                 }}
@@ -117,6 +145,8 @@ export function MileageTab() {
               ))}
             </div>
 
+            <p className="px-1 text-xs text-muted-foreground">kmpl measured at {method}</p>
+
             {isLoading ? (
               <>
                 <Card>
@@ -138,11 +168,11 @@ export function MileageTab() {
               </>
             ) : (
               <>
-                <SummaryCard stats={stats} lastKmpl={lastFill?.kmpl ?? null} />
+                <SummaryCard stats={stats} lastKmpl={lastFill?.kmpl ?? null} method={method} />
 
                 {fills.length === 0 && !error && (
                   <p className="text-sm text-muted-foreground">
-                    No fills yet. Add one next time you hit reserve — kmpl works itself out on the following fill.
+                    No fills yet. Add one next time you fill up — kmpl works itself out from the fill after it.
                   </p>
                 )}
 
@@ -168,7 +198,7 @@ export function MileageTab() {
                       </div>
                       <div className="shrink-0 text-right">
                         {f.kmpl === null ? (
-                          <span className="text-xs text-muted-foreground">Running</span>
+                          <span className="text-xs text-muted-foreground">{method === 'tankful' ? 'Start' : 'Running'}</span>
                         ) : (
                           <>
                             <span className="text-base font-semibold tabular-nums">{f.kmpl.toFixed(2)}</span>
@@ -229,9 +259,11 @@ function SetupCard({ kind, onRetry }: { kind: 'backend' | 'sheet'; onRetry: () =
 function SummaryCard({
   stats,
   lastKmpl,
+  method,
 }: {
   stats: ReturnType<typeof summarise>;
   lastKmpl: number | null;
+  method: Method;
 }) {
   return (
     <Card>
@@ -257,7 +289,9 @@ function SummaryCard({
           </div>
         </div>
         <p className="mt-3 border-t border-border pt-2 text-xs text-muted-foreground">
-          kmpl = distance to your next reserve ÷ litres filled at this fill.
+          {method === 'tankful'
+            ? 'kmpl = distance since your last fill ÷ litres filled at this fill.'
+            : 'kmpl = distance to your next reserve ÷ litres filled at this fill.'}
         </p>
       </CardContent>
     </Card>
@@ -278,13 +312,18 @@ function FillForm({
   vehicles,
   defaultVehicle,
   maxReserve,
+  methods,
+  canSetMethod,
   onSubmit,
 }: {
   vehicles: string[];
   defaultVehicle: string;
   maxReserve: number | null;
-  onSubmit: (v: Partial<MileageRow>) => Promise<void>;
+  methods: Map<string, Method>;
+  canSetMethod: boolean;
+  onSubmit: (v: Partial<MileageRow>, meta: { method: Method; isNew: boolean }) => Promise<void>;
 }) {
+  const [newMethod, setNewMethod] = useState<Method>('reserve');
   const { register, handleSubmit, watch, formState } = useForm<FormValues>({
     defaultValues: {
       vehicle: defaultVehicle,
@@ -297,6 +336,8 @@ function FillForm({
     },
   });
   const choice = watch('vehicle');
+  const existingMethod: Method = methods.get(choice) ?? 'reserve';
+  const isTankful = (choice === NEW_VEHICLE ? newMethod : existingMethod) === 'tankful';
   const typedReserve = toNum(watch('reserve_odo'));
   const looksLow = typedReserve !== null && maxReserve !== null && typedReserve <= maxReserve;
 
@@ -308,14 +349,17 @@ function FillForm({
         const reserve = toNum(v.reserve_odo);
         const litres = toNum(v.litres);
         if (!name || reserve === null || litres === null) return;
-        await onSubmit({
-          vehicle: name,
-          reserve_odo: reserve,
-          litres,
-          fill_odo: toNum(v.fill_odo) ?? '',
-          filled_on: v.filled_on,
-          comment: v.comment.trim(),
-        });
+        await onSubmit(
+          {
+            vehicle: name,
+            reserve_odo: reserve,
+            litres,
+            fill_odo: isTankful ? '' : toNum(v.fill_odo) ?? '',
+            filled_on: v.filled_on,
+            comment: v.comment.trim(),
+          },
+          { method: choice === NEW_VEHICLE ? newMethod : existingMethod, isNew: choice === NEW_VEHICLE },
+        );
       })}
     >
       <div>
@@ -337,8 +381,33 @@ function FillForm({
         </div>
       )}
 
+      {choice === NEW_VEHICLE && canSetMethod ? (
+        <div className="flex items-center justify-between gap-2">
+          <Label>How kmpl is measured</Label>
+          <div className="flex overflow-hidden rounded-full border border-border text-xs">
+            {(['reserve', 'tankful'] as Method[]).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setNewMethod(m)}
+                className={cn(
+                  'px-3 py-1 capitalize transition-colors',
+                  newMethod === m ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent',
+                )}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          kmpl measured at {choice === NEW_VEHICLE ? 'reserve' : existingMethod}
+        </p>
+      )}
+
       <div>
-        <Label>Odometer when you hit reserve</Label>
+        <Label>{isTankful ? 'Odometer when you filled up' : 'Odometer when you hit reserve'}</Label>
         <Input
           inputMode="numeric"
           placeholder="19067"
@@ -366,10 +435,12 @@ function FillForm({
         )}
       </div>
 
-      <div>
-        <Label>Odometer at the pump (optional)</Label>
-        <Input inputMode="numeric" placeholder="Optional" {...register('fill_odo')} />
-      </div>
+      {!isTankful && (
+        <div>
+          <Label>Odometer at the pump (optional)</Label>
+          <Input inputMode="numeric" placeholder="Optional" {...register('fill_odo')} />
+        </div>
+      )}
 
       <div>
         <Label>Date</Label>
