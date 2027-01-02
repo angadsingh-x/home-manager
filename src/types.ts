@@ -1,6 +1,6 @@
 // 'calendar' is no longer a tab: the Calendar tab was replaced by Mileage. It stays
 // here because the Home tab still reads the calendar sheet for today/tomorrow events.
-export type TabName = 'leaves' | 'shopping' | 'calendar' | 'things' | 'mileage';
+export type TabName = 'leaves' | 'shopping' | 'calendar' | 'things' | 'mileage' | 'vehicles';
 
 export interface User {
   email: string;
@@ -61,6 +61,14 @@ export interface MileageRow {
   created_at: string;
 }
 
+export interface VehicleRow {
+  id: string;
+  /** Matches the vehicle name in the mileage sheet. */
+  vehicle: string;
+  /** 'reserve' or 'tankful'. Blank or anything else means reserve. */
+  method: string;
+}
+
 export interface ThingRow {
   id: string;
   label: string;
@@ -89,4 +97,5 @@ export type RowByTab = {
   calendar: CalendarRow;
   things: ThingRow;
   mileage: MileageRow;
+  vehicles: VehicleRow;
 };
