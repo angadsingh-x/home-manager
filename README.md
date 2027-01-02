@@ -5,7 +5,7 @@ Mobile-first PWA-ish web app for two people to coordinate household life. Five t
 1. **Home** — what's happening today and tomorrow.
 2. **Leaves** — track maid + cook (two shifts) leaves.
 3. **Shopping** — shared shopping list.
-4. **Mileage** — fuel log per vehicle; kmpl derived from the next reserve reading.
+4. **Mileage** — fuel log per vehicle; kmpl derived from the next reserve reading, or from the previous fill for a tankful vehicle.
 5. **Things to remember** — free-form notes (gas no., bill nos., Wi-Fi password…).
 
 (The Calendar tab was replaced by Mileage. The `calendar` sheet and the Home
@@ -34,7 +34,7 @@ Database is a **Google Sheet**; backend is a **Google Apps Script web app**; fro
 ### 1. Backend (Sheet + Apps Script)
 
 Follow `apps-script/README.md`. You'll end up with:
-- A spreadsheet with 6 tabs (`users`, `leaves`, `shopping`, `calendar`, `things`, `mileage`).
+- A spreadsheet with 7 tabs (`users`, `leaves`, `shopping`, `calendar`, `things`, `mileage`, `vehicles`).
 - An OAuth Web Client ID.
 - A deployed Apps Script `/exec` URL.
 
